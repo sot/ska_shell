@@ -231,6 +231,49 @@ class TestTcsh:
             out = bash("lsd; echo DONE", check=True)
 
 
+@pytest.mark.parametrize("shell_fn", [bash, tcsh])
+@pytest.mark.parametrize("unbuffered", [False, True])
+def test_inherit_env(shell_fn, unbuffered, monkeypatch):
+    monkeypatch.setenv("SKA_TEST_PARENT", "parent")
+    env = {"SKA_TEST_CHILD": "child"}
+    cmd = 'printenv | grep -E "^SKA_TEST_(PARENT|CHILD)=" | sort'
+    assert shell_fn(cmd, env=env) == [
+        "SKA_TEST_CHILD=child",
+        "SKA_TEST_PARENT=parent",
+    ]
+    assert shell_fn(cmd, env=env, inherit_env=False, unbuffered=unbuffered) == [
+        "SKA_TEST_CHILD=child"
+    ]
+    assert env == {"SKA_TEST_CHILD": "child"}
+    assert os.environ["SKA_TEST_PARENT"] == "parent"
+
+
+@pytest.mark.parametrize(
+    "shell_fn, cmd",
+    [(bash_shell, 'echo "${SKA_TEST_PARENT-0}"'), (tcsh_shell, "echo $?SKA_TEST_PARENT")],
+)
+def test_clean_shell(shell_fn, cmd, monkeypatch):
+    monkeypatch.setenv("SKA_TEST_PARENT", "parent")
+    lines, _ = shell_fn(cmd, inherit_env=False)
+    assert lines == ["0"]
+
+
+@pytest.mark.parametrize("get_env", [getenv, importenv])
+def test_clean_getenv(get_env, monkeypatch):
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    os.environ["SKA_TEST_PARENT"] = "parent"
+    os.environ.pop("SKA_TEST_RESULT", None)
+    changes = get_env(
+        'export SKA_TEST_RESULT="${SKA_TEST_PARENT-absent}"', inherit_env=False
+    )
+    assert changes["SKA_TEST_RESULT"] == "absent"
+    assert os.environ["SKA_TEST_PARENT"] == "parent"
+    if get_env is importenv:
+        assert os.environ["SKA_TEST_RESULT"] == "absent"
+    else:
+        assert "SKA_TEST_RESULT" not in os.environ
+
+
 @pytest.mark.parametrize("shell_fn", [bash_shell, tcsh_shell])
 def test_unbuffered_streaming(shell_fn, tmpdir):
     """With unbuffered=True, output must appear in the logfile as lines are
