@@ -196,12 +196,18 @@ def run_shell(
     log_level=None,
     check=None,
     unbuffered=False,
+    inherit_env=True,
 ):
     """
     Run the command string ``cmdstr`` in a ``shell`` ('bash' or 'tcsh').  It can have
     multiple lines.  Each line is separately sent to the shell.  The exit status is
     checked if the shell comes back with a prompt. If exit status is non-zero at any point
     then processing is terminated and a ``ShellError`` exception is raise.
+
+    To start a shell without the parent environment, pass ``inherit_env=False``.
+    You can still supply variables explicitly::
+
+        lines, _ = run_shell("echo $MODE", env={"MODE": "test"}, inherit_env=False)
 
     :param cmdstr: command string
     :param shell: shell for command -- 'bash' (default) or 'tcsh'
@@ -212,12 +218,15 @@ def run_shell(
     :param check: raise an exception if any command fails
     :param unbuffered: stream output in real time via a pty so ``logfile`` / ``logger``
         see each line as it is produced instead of at process exit
+    :param inherit_env: inherit the parent environment before applying ``env``.
+        Set to False to start with only the variables supplied in ``env``.
+        The shell may set its own variables during startup.
 
     :rtype: (outlines, deltaenv)
     """
     check = check if check is not None else True
 
-    environ = dict(os.environ)
+    environ = dict(os.environ) if inherit_env else {}
     if env is not None:
         environ.update(env)
 
@@ -325,6 +334,7 @@ def bash_shell(
     log_level=None,
     check=None,
     unbuffered=False,
+    inherit_env=True,
 ):
     """
     Run the command string ``cmdstr`` in a bash shell.  It can have
@@ -340,6 +350,7 @@ def bash_shell(
     :param logger: log output to the supplied logging.Logger
     :param log_level: log level for logger
     :param unbuffered: stream output in real time via a pty
+    :param inherit_env: inherit the parent environment before applying ``env``
 
     :rtype: (outlines, deltaenv)
     """
@@ -354,6 +365,7 @@ def bash_shell(
         log_level=log_level,
         check=check,
         unbuffered=unbuffered,
+        inherit_env=inherit_env,
     )
     return outlines, newenv
 
@@ -367,6 +379,7 @@ def bash(
     log_level=None,
     check=None,
     unbuffered=False,
+    inherit_env=True,
 ):
     """Run the ``cmdstr`` string in a bash shell.  See ``run_shell`` for options.
 
@@ -382,6 +395,7 @@ def bash(
         log_level=log_level,
         check=check,
         unbuffered=unbuffered,
+        inherit_env=inherit_env,
     )[0]
 
 
@@ -394,6 +408,7 @@ def tcsh(
     log_level=None,
     check=None,
     unbuffered=False,
+    inherit_env=True,
 ):
     """Run the ``cmdstr`` string in a tcsh shell.  See ``run_shell`` for options.
 
@@ -409,6 +424,7 @@ def tcsh(
         log_level=log_level,
         check=check,
         unbuffered=unbuffered,
+        inherit_env=inherit_env,
     )[0]
 
 
@@ -422,6 +438,7 @@ def tcsh_shell(
     log_level=None,
     check=None,
     unbuffered=False,
+    inherit_env=True,
 ):
     """
     Run the command string ``cmdstr`` in a tcsh shell.  It can have
@@ -437,6 +454,7 @@ def tcsh_shell(
     :param logger: log output to the supplied logging.Logger
     :param log_level: log level for logger
     :param unbuffered: stream output in real time via a pty
+    :param inherit_env: inherit the parent environment before applying ``env``
 
     :rtype: (outlines, deltaenv)
     """
@@ -451,29 +469,37 @@ def tcsh_shell(
         log_level=log_level,
         check=check,
         unbuffered=unbuffered,
+        inherit_env=inherit_env,
     )
     return outlines, newenv
 
 
-def getenv(cmdstr, shell="bash", importenv=False, env=None):
+def getenv(cmdstr, shell="bash", importenv=False, env=None, inherit_env=True):
     """Run the ``cmdstr`` string in ``shell``.  See ``run_shell`` for options.
 
     :returns: Dict of environment vars update produced by ``cmdstr``
     """
 
     _, newenv = run_shell(
-        cmdstr, shell=shell, importenv=importenv, env=env, getenv=True, check=False
+        cmdstr,
+        shell=shell,
+        importenv=importenv,
+        env=env,
+        getenv=True,
+        check=False,
+        inherit_env=inherit_env,
     )
     return newenv
 
 
-def importenv(cmdstr, shell="bash", env=None):
-    """Run ``cmdstr`` in a bash shell and import the environment updates into the
-    current python environment (os.environ).  See ``bash_shell`` for options.
+def importenv(cmdstr, shell="bash", env=None, inherit_env=True):
+    """Run ``cmdstr`` in ``shell`` and import environment updates into
+    ``os.environ``. See ``run_shell`` for options. Variables absent from the
+    shell remain unchanged in the parent, even with ``inherit_env=False``.
 
     :returns: Dict of environment vars update produced by ``cmdstr``
     """
-    return getenv(cmdstr, importenv=True, env=env, shell=shell)
+    return getenv(cmdstr, importenv=True, env=env, shell=shell, inherit_env=inherit_env)
 
 
 # Null file-like object.  Needed because pyfits spews warnings to stdout
